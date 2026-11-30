@@ -156,3 +156,20 @@ test('indicador de preenchimento usa a escala do VBA', () => {
   assert.equal(p.total, 8); assert.equal(p.pct, 75); assert.equal(p.nivel, 'Médio');
   assert.equal(M.preenchimento({}, 'bancarios').nivel, 'Baixo');
 });
+
+import {validarColaborador as _vc, prepararGravacao as _pg, estaActivo as _ea} from '../rh-modulos.js';
+import _t from 'node:test';
+import _a from 'node:assert/strict';
+_t('reactivar um colaborador apaga a Data de Saída e o Motivo', () => {
+  const original = {Codigo: '0041', Empresa: 'INDIGENA', Nome: 'Pessoa', Estado: 'Inactivo', 'Data Admissao': '1991-11-10', 'Data de Saída': '2026-07-20', Motivo: 'Reforma'};
+  const {dados, erros} = _vc({...original, Estado: 'Activo'}, 'editar', {original});
+  _a.deepEqual(erros, []); _a.equal(dados['Data de Saída'], ''); _a.equal(dados.Motivo, '');
+  const g = _pg('editar', dados, {original, cabecalhos: ['Codigo', 'Empresa', 'Nome', 'Estado', 'Data Admissao', 'Data de Saída', 'Motivo']});
+  _a.equal(g.dados['Data de Saída'], ''); _a.equal(g.dados.Motivo, ''); _a.equal(g.dados.Estado, 'Activo');
+  // Ficha já activa mas com Data de Saída esquecida: também é limpa
+  const o2 = {...original, Estado: 'Activo'};
+  _a.equal(_vc(o2, 'editar', {original: o2}).dados['Data de Saída'], '');
+  // Inactivo mantém
+  _a.equal(_vc(original, 'editar', {original}).dados['Data de Saída'], '2026-07-20');
+  _a.ok(_ea('Activa') && _ea('ACTIVO') && !_ea('Inactivo') && !_ea(''));
+});

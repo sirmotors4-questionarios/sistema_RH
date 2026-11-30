@@ -79,7 +79,9 @@ export function criarFicha(ctx) {
   // ---------- estado ----------
   const inputs = () => [...dlg.querySelectorAll("[data-campo]")];
   const valores = () => Object.fromEntries(inputs().map(i => [i.dataset.campo, i.value]));
-  const sujo = () => modo !== "ver" && inputs().some(i => String(original[i.dataset.campo] ?? "") !== i.value);
+  // Também conta como alteração uma ficha activa que ainda tem Data de Saída/Motivo (serão apagados ao guardar).
+  const saidaPorLimpar = () => Boolean(original["Data de Saída"] || original.Motivo) && M.estaActivo(valores().Estado);
+  const sujo = () => modo !== "ver" && (inputs().some(i => String(original[i.dataset.campo] ?? "") !== i.value) || saidaPorLimpar());
 
   function mostrar(sep) {
     separador = sep;
@@ -133,6 +135,12 @@ export function criarFicha(ctx) {
   // Os campos de saída só existem visualmente para colaboradores inactivos.
   // Mantemos os valores originais no formulário para não apagar dados históricos ao alternar o estado.
   function actualizarVisibilidadeSaida(v) {
+    // Aviso: reactivar apaga a Data de Saída e o Motivo de saída guardados.
+    let aviso = $("ficha-aviso-saida");
+    const saida = original["Data de Saída"] || original["Data Saida"] || original["Data de Saida"];
+    const mostra = modo !== "ver" && Boolean(saida || original.Motivo) && M.estaActivo(v.Estado);
+    if (mostra && !aviso) { aviso = document.createElement("p"); aviso.id = "ficha-aviso-saida"; aviso.className = "notice-inline"; aviso.setAttribute("role", "status"); $("ficha-id").after(aviso); }
+    if (aviso) { aviso.hidden = !mostra; aviso.textContent = mostra ? "Colaborador activo: ao guardar, a Data de Saída" + (saida ? " (" + String(saida).split("-").reverse().join("/") + ")" : "") + " e o Motivo de saída são apagados, para o colaborador voltar a entrar na folha." : ""; }
     for (const campo of ["Data de Saída", "Motivo"]) {
       const input = inputs().find(i => i.dataset.campo === campo);
       if (!input) continue;

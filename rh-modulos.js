@@ -64,6 +64,9 @@ export function mes(v) {
   return curto >= 0 && chave(v).length >= 3 ? curto + 1 : null;
 }
 
+// Activo/Activa (com ou sem acento, PT/EN): usado para limpar os campos de saída ao reactivar.
+export const estaActivo = estado => /^(activ|ativ)[oa]$|^active$/.test(chave(estado));
+
 export function activo(estado) {
   return ['activo', 'ativo', 'active'].includes(chave(estado));
 }
@@ -347,6 +350,9 @@ export function validarColaborador(entrada, modo, {original = {}, existentes = [
   if (/['"<>|]/.test(dados.Empresa)) erros.push('Empresa: não use aspas, < > nem |.');
   if (regimeSemBase(dados.RegimePagamento)) dados['Vencimento Base'] = '';
   else if (texto(dados.RegimePagamento) && !dados['Vencimento Base'] && modo === 'criar') erros.push('Vencimento base é obrigatório no regime Mensal.');
+  // Colaborador Activo não guarda Data de Saída nem Motivo de saída: ao reactivar (Inactivo → Activo), ou ao gravar
+  // uma ficha activa que ainda os tenha, são apagados. Uma Data de Saída esquecida tira o colaborador da folha.
+  if (estaActivo(dados.Estado)) { dados['Data de Saída'] = ''; dados.Motivo = ''; }
   if (dados['Data de Saída'] && dados['Data Admissao'] && dados['Data de Saída'] < dados['Data Admissao']) erros.push('A data de saída não pode ser anterior à admissão.');
   if (modo === 'criar' && dados.Codigo && dados.Empresa) {
     const k = chaveRH(dados.Empresa, dados.Codigo);
