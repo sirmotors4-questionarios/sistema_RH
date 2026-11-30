@@ -1,5 +1,5 @@
 import {campo, chaveRH, normalizarCodigo} from './rh-modulos.js';
-import {prepararRecalculoLancamento, prepararNovoMes, contratoNoPeriodo, periodoFolha} from './rh-folha.js';
+import {prepararRecalculoLancamento, prepararNovoMes, contratoNoPeriodo, periodoFolha, estadoEncerrado} from './rh-folha.js';
 
 // Só prepara condições de pagamento; não copia entradas manuais nem muda estados.
 // Um lançamento bloqueado (cadastro em falta/duplicado, contrato fora do período…) fica de fora e é indicado em
@@ -59,8 +59,28 @@ export function prepararSincronizacao({lancamentos, lancamentosAnterior = [], fu
   const existentes = new Set(contagem.keys());
   const introduzir = alvo.linhas.filter(l => { const k = chaveRH(l.Empresa, l.Codigo); return !existentes.has(k) && (porChave.get(k) || []).length === 1; });
   const avisosIntroducao = alvo.erros;
+  // Activos no cadastro que ficam SEM lançamento no mês e não são introduzidos: nunca podem desaparecer em silêncio.
+  // Motivo: contrato fora do período, dados em falta para o cálculo ou código repetido/sem empresa no cadastro.
+  const aIntroduzir = new Set(introduzir.map(l => chaveRH(l.Empresa, l.Codigo)));
+  const excl = new Map(alvo.excluidos.map(x => [chaveRH(x.empresa, x.codigo), x.motivo]));
+  const naoIntroduzidos = [], vistosN = new Set();
+  for (const f of funcionarios) {
+    // Qualquer estado não encerrado conta como activo («Activo», «Activa», vazio…), como no cálculo do contrato.
+    if (estadoEncerrado(campo(f, 'Estado'))) continue;
+    const emp = String(campo(f, 'Empresa')).trim(), cod = normalizarCodigo(campo(f, 'Codigo')), nome = String(campo(f, 'Nome')).trim();
+    const k = chaveRH(emp, cod);
+    if (existentes.has(k) || aIntroduzir.has(k) || vistosN.has(k)) continue;
+    vistosN.add(k);
+    let motivo;
+    if (!cod) motivo = 'Sem código no cadastro.';
+    else if (!emp) motivo = 'Sem empresa no cadastro.';
+    else if ((porChave.get(k) || []).length > 1) motivo = 'Código repetido nesta empresa no cadastro (' + porChave.get(k).length + ' colaboradores).';
+    else if (excl.has(k)) motivo = excl.get(k);
+    else motivo = alvo.erros.find(e => e.includes(emp + ' | ' + cod) || e.includes(' ' + cod + ' ')) || 'Dados em falta para calcular o lançamento.';
+    naoIntroduzidos.push({Empresa: emp, Codigo: cod, nome, motivo});
+  }
   return {retirar, aRever, atualizacoes: recalculo.linhas, erros: recalculo.erros, preservados: recalculo.preservados,
-    introduzir, avisosIntroducao, periodo: per};
+    introduzir, avisosIntroducao, naoIntroduzidos, periodo: per};
 }
 
 // Recálculo em lotes adaptativos: se uma execução do script falhar por erro do servidor (500/502/504, tempo

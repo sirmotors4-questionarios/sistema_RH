@@ -68,3 +68,16 @@ test('lotes adaptativos: lote demorado passa ao ser dividido; erros 4xx não sã
  assert.equal(r.alteradas,40);assert.equal(r.falhas.length,0);assert.equal(r.execucoes,3);
  await assert.rejects(recalcularEmLotes({linhas,operar:async()=>{throw Object.assign(Error('Sem permissão'),{status:403});}}),/Sem permissão/);
 });
+
+test('activos sem lançamento e não introduzidos aparecem sempre, com o motivo', () => {
+  const f = (c, extra = {}) => ({Empresa: 'A', Codigo: c, Nome: 'Pessoa ' + c, Estado: 'Activo', TipoContrato: 'Indeterminado',
+    'Data Admissao': 46000, RegimePagamento: 'Mensal', 'Vencimento Base': 10000, Profissao: 'X', ...extra});
+  const row = c => ({Empresa: 'A', Codigo: c, Nome: 'Pessoa ' + c, Ano: 2026, 'Mês': 'Novembro', 'Estado do Lançamento': 'Pendente', 'Data Referencia': 46346});
+  const r = prepararSincronizacao({ano: 2026, mes: 11, lancamentos: [row('1')],
+    funcionarios: [f('1'), f('2', {'Data Admissao': 46400}), f('3', {Estado: 'Activa', RegimePagamento: ''}), f('4'), f('4'), f('5', {Estado: 'Inactivo', 'Data Saida': 45000})]});
+  const m = Object.fromEntries(r.naoIntroduzidos.map(x => [x.Codigo, x.motivo]));
+  assert.match(m['0002'], /Admissão posterior/);
+  assert.match(m['0003'], /Regime de pagamento vazio/);
+  assert.match(m['0004'], /repetido/);
+  assert.equal(m['0001'], undefined); assert.equal(m['0005'], undefined);
+});

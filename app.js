@@ -514,12 +514,12 @@ $("load-month").addEventListener("click",async()=>{
    adendas:unirAdendas(linhas("contratos","tbl_adendas"),linhas("contratos","tbl_adendas_colaborador"),linhas("contratos","tbl_adendas_detalhes")),
    parametros:linhas("contratos","tbl_parametros_pagamento"),utilizador:sessao?.email||""});
   // Mês sem lançamentos: a criação completa é feita no «Novo mês», com a verificação própria.
-  if(!doMes.length)r.introduzir=[];
+  if(!doMes.length){r.introduzir=[];r.naoIntroduzidos=[];}
   let retirar=r.retirar,introduzir=r.introduzir,escolhaFeita="aplicar";
   let marcar=r.aRever;
   if(retirar.length||introduzir.length||marcar.length){
    progresso.actualizar(2,"A aguardar a sua confirmação: "+(retirar.length+marcar.length)+" a retirar, "+introduzir.length+" a introduzir…");
-   const escolha=await lanc.confirmarSincronizacao({ano,mes,retirar,introduzir,aRever:r.aRever,recalcular:r.atualizacoes.length});
+   const escolha=await lanc.confirmarSincronizacao({ano,mes,retirar,introduzir,aRever:r.aRever,recalcular:r.atualizacoes.length,naoIntroduzidos:r.naoIntroduzidos});
    if(!escolha){progresso.falhar("Cancelado: nada foi gravado.");showToast("Carregar mês cancelado. Nada foi gravado.");return}
    escolhaFeita=escolha;if(escolha==="recalcular"){retirar=[];introduzir=[];marcar=[]}
   }
@@ -552,7 +552,7 @@ $("load-month").addEventListener("click",async()=>{
   }
   if(falhasRecalculo.length)avisos.push(falhasRecalculo.length+" Pendente(s) com erro no Excel, não recalculado(s): "+falhasRecalculo.slice(0,5).map(f=>f.chave).join(", ")+(falhasRecalculo.length>5?" e mais "+(falhasRecalculo.length-5):"")+". Motivo: "+falhasRecalculo[0].motivo);
   if(r.erros.length)avisos.push(r.erros.length+" Pendente(s) não actualizado(s), reveja: "+r.erros.slice(0,3).join(" ")+(r.erros.length>3?" E mais "+(r.erros.length-3)+".":""));
-  if(r.avisosIntroducao.length&&doMes.length&&escolhaFeita!=="recalcular")avisos.push("Não introduzido(s): "+r.avisosIntroducao.slice(0,3).join(" ")+(r.avisosIntroducao.length>3?" E mais "+(r.avisosIntroducao.length-3)+".":""));
+  if(r.naoIntroduzidos.length)avisos.push(r.naoIntroduzidos.length+" activo(s) sem lançamento e não introduzido(s): "+r.naoIntroduzidos.slice(0,5).map(x=>x.Empresa+" | "+x.Codigo+" "+x.nome+" — "+x.motivo).join("; ")+(r.naoIntroduzidos.length>5?"; e mais "+(r.naoIntroduzidos.length-5)+".":"."));
   if(partes.length){
    progresso.actualizar(6,"Gravado. A actualizar os dados apresentados…");
    meses.delete(ano+"-"+mes);mesesCompletos=false;

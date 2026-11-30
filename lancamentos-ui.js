@@ -387,7 +387,7 @@ export function iniciarLancamentos(ctx) {
 
   // ---------- Carregar mês: confirmar o que sai e o que entra ----------
   // Devolve "aplicar" (retirar + recalcular + introduzir), "recalcular" (só recalcular Pendentes) ou null (cancelar).
-  function confirmarSincronizacao({ano, mes, retirar, introduzir, aRever = [], recalcular = 0}) {
+  function confirmarSincronizacao({ano, mes, retirar, introduzir, aRever = [], recalcular = 0, naoIntroduzidos = []}) {
     return new Promise(resolve => {
       let decidido = false;
       const decidir = v => { if (decidido) return; decidido = true; dlg.removeEventListener("close", aoFechar); fechar(); resolve(v); };
@@ -406,6 +406,9 @@ export function iniciarLancamentos(ctx) {
       if (aRever.length) bloco.push(el("h3", {text: "A retirar — Alterados/Finalizados (" + aRever.length + ")"}),
         el("p", {class: "muted", text: "Lançamentos já Alterados ou Finalizados sem contrato neste período. As linhas são apagadas do mês, com as alterações feitas nelas."}),
         tabela(["Empresa", "Código", "Nome", "Estado actual", "Motivo"], aRever.map(x => [x.Empresa, x.Codigo, x.nome, x.estado, x.motivo])));
+      if (naoIntroduzidos.length) bloco.push(el("h3", {text: "Activos sem lançamento — não introduzidos (" + naoIntroduzidos.length + ")"}),
+        el("p", {class: "help", text: "Estão Activos no cadastro mas não entram neste mês. Corrija o cadastro (datas de admissão/contrato, regime, valor) e volte a «Carregar mês»."}),
+        tabela(["Empresa", "Código", "Nome", "Motivo"], naoIntroduzidos.map(x => [x.Empresa, x.Codigo, x.nome, x.motivo])));
       $("rel-body").replaceChildren(...bloco);
       accoes([
         {texto: "Aplicar alterações", classe: "primary", click: () => decidir("aplicar")},
