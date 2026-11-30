@@ -343,10 +343,10 @@ body.sem-sessao{overflow:hidden}
 .ac-linha{display:flex;gap:8px;align-items:center}
 .ac-linha input{flex:1}
 .ac-perfis{margin-top:20px}
-dialog#ac-dlg,dialog#ac-feito{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 32px));box-shadow:0 20px 60px #0f1b2a40;color:#293a4c}
-dialog#ac-dlg::backdrop,dialog#ac-feito::backdrop{background:#0f1b2a80}
-#ac-form,.ac-feito{padding:24px}
-#ac-form h2,.ac-feito h2{margin:0 0 16px;font-size:18px}
+dialog#ac-dlg,dialog#ac-feito,dialog#tr-dlg{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 32px));box-shadow:0 20px 60px #0f1b2a40;color:#293a4c}
+dialog#ac-dlg::backdrop,dialog#ac-feito::backdrop,dialog#tr-dlg::backdrop{background:#0f1b2a80}
+#ac-form,.ac-feito,#tr-form{padding:24px}
+#ac-form h2,.ac-feito h2,#tr-form h2{margin:0 0 16px;font-size:18px}
 .ac-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-bottom:14px}
 .ac-grid label,.ac-feito label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:#4c5c6c}
 .ac-feito label{margin-bottom:12px}

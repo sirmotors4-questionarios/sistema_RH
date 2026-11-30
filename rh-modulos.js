@@ -402,3 +402,18 @@ export function preenchimento(valores, sep) {
   const pct = total ? Math.round(cheios / total * 100) : 0;
   return {preenchidos: cheios, total, pct, nivel: !total ? 'Sem campos' : pct < 50 ? 'Baixo' : pct < 80 ? 'Médio' : 'Bom'};
 }
+
+// Validação da transferência entre empresas do grupo (o Office Script volta a validar no Excel).
+export function validarTransferencia(p, funcionarios = []) {
+  const erros = [];
+  if (!texto(p.empresaDestino)) erros.push('Indique a empresa de destino.');
+  if (!texto(p.codigoDestino)) erros.push('Indique o novo código.');
+  if (/['"<>|]/.test(texto(p.empresaDestino) + texto(p.codigoDestino))) erros.push('Empresa e código não podem ter aspas, < > nem |.');
+  if (texto(p.empresaDestino) && chave(p.empresaDestino) === chave(p.empresa)) erros.push('A empresa de destino tem de ser diferente da actual.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto(p.dataSaida))) erros.push('Indique a data de saída.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto(p.dataEntrada))) erros.push('Indique a data de entrada.');
+  else if (texto(p.dataSaida) && p.dataEntrada <= p.dataSaida) erros.push('A data de entrada tem de ser posterior à de saída (o mesmo dia não pode ser pago nas duas empresas).');
+  const k = chaveRH(p.empresaDestino, p.codigoDestino);
+  if (texto(p.codigoDestino) && funcionarios.some(f => chaveRH(campo(f, 'Empresa'), campo(f, 'Codigo')) === k)) erros.push('Já existe o código ' + normalizarCodigo(p.codigoDestino) + ' em ' + p.empresaDestino + '.');
+  return erros;
+}

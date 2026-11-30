@@ -188,6 +188,10 @@ def carregar(versao):
         func["nascimento"] = func.get("Data Nascimento", pd.Series([None] * len(func))).map(data)
         func["admissao"] = func.get("Data Admissao", pd.Series([None] * len(func))).map(data)
         func["saida"] = func.get("Data Saida", pd.Series([None] * len(func))).map(data)
+        # Transferências entre empresas do grupo: a pessoa não sai nem entra no grupo.
+        motivo_ = func.get("Motivo de saída", pd.Series([""] * len(func))).fillna("").astype(str)
+        func["transf_saida"] = motivo_.str.match(r"(?i)^transfer[eê]ncia para ")
+        func["transf_entrada"] = func.get("Empresa Anterior", pd.Series([""] * len(func))).fillna("").astype(str).str.strip() != ""
         func["activo"] = func.get("Estado", pd.Series([""] * len(func))).map(activo)
         func["Situação"] = func["activo"].map({True: "Activo", False: "Inactivo"})
         func["reformado"] = func.get("Estado de Reforma", pd.Series([""] * len(func))).map(reformado)
@@ -411,7 +415,9 @@ def entradas_saidas(df):
         ini = L_todos["periodo"].min() if not L_todos.empty else pd.Timestamp(date.today().replace(day=1)) - pd.DateOffset(months=11)
         f_ = lambda s_: s_ >= ini
         rot = "desde " + ini.strftime("%m/%Y")
-    return int(f_(df["admissao"]).sum()), int(f_(df["saida"]).sum()), rot
+    ts = df["transf_saida"] if "transf_saida" in df else False
+    te = df["transf_entrada"] if "transf_entrada" in df else False
+    return int((f_(df["admissao"]) & ~te).sum()), int((f_(df["saida"]) & ~ts).sum()), rot
 
 
 REF = mes_referencia()
@@ -718,8 +724,9 @@ elif escolha == "Movimentação e Presença":
     st.caption(f"Admissões e saídas do cadastro; faltas, horas extra e processamento dos lançamentos ({rotulo_periodo}).")
     meses_carregados = sorted(L_todos["periodo"].unique()) if not L_todos.empty else []
     inicio = pd.Timestamp(meses_carregados[0]) if meses_carregados else pd.Timestamp(date.today().replace(day=1)) - pd.DateOffset(months=11)
-    adm = F[F["admissao"] >= inicio] if not F.empty else F
-    sai = F[F["saida"] >= inicio] if not F.empty else F
+    # Transferências entre empresas do grupo ficam fora das admissões, das saídas e da rotatividade.
+    adm = F[(F["admissao"] >= inicio) & ~F.get("transf_entrada", False)] if not F.empty else F
+    sai = F[(F["saida"] >= inicio) & ~F.get("transf_saida", False)] if not F.empty else F
     ent_p, sai_p, rot_p = entradas_saidas(F)
     media_pessoas = L_todos.groupby("periodo")["chave"].nunique().mean() if not L_todos.empty else 0
     rot = len(sai) / media_pessoas * 100 if media_pessoas else 0

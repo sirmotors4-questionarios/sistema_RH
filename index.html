@@ -116,6 +116,18 @@
 <p class="form-error" id="ac-erro" role="alert"></p>
 <div class="dialog-actions"><span></span><button class="outline" id="ac-cancelar" type="button">Cancelar</button><button class="primary" id="ac-gravar" type="submit">Gravar</button></div>
 </form></dialog>
+<dialog id="tr-dlg" aria-labelledby="tr-titulo"><form id="tr-form" novalidate>
+<h2 id="tr-titulo">Transferir para outra empresa do grupo</h2>
+<p class="help" id="tr-quem"></p>
+<div class="ac-grid"><label>Empresa de destino<input id="tr-empresa" list="tr-empresas" autocomplete="off" required></label>
+<label>Novo código<input id="tr-codigo" autocomplete="off" required spellcheck="false"></label>
+<label>Data de saída da empresa actual<input id="tr-saida" type="date" required></label>
+<label>Data de entrada na nova empresa<input id="tr-entrada" type="date" required></label></div>
+<datalist id="tr-empresas"></datalist>
+<p class="help">Os dados do colaborador são copiados sem alterações, incluindo a data de admissão (mantém a antiguidade para férias e indemnizações). O registo actual fica Inactivo com a data de saída; o novo fica ligado a ele. A transferência não conta como saída nem admissão no grupo.</p>
+<p class="form-error" id="tr-erro" role="alert"></p>
+<div class="dialog-actions"><span></span><button class="outline" id="tr-cancelar" type="button">Cancelar</button><button class="primary" id="tr-confirmar" type="submit">Transferir</button></div>
+</form></dialog>
 <dialog id="ac-feito" aria-labelledby="ac-feito-title"><div class="ac-feito"><h2 id="ac-feito-title">Acesso pronto</h2><p id="ac-feito-texto"></p>
 <label>Link de primeiro acesso<div class="ac-linha"><input id="ac-link" readonly><button class="outline" type="button" data-copiar="ac-link">Copiar</button></div></label>
 <label>Código temporário<div class="ac-linha"><input id="ac-feito-codigo" readonly spellcheck="false"><button class="outline" type="button" data-copiar="ac-feito-codigo">Copiar</button></div></label>
@@ -129,7 +141,7 @@
 <div class="ficha-body" id="ficha-body"></div>
 <footer class="ficha-foot"><div id="ficha-url" class="ficha-url" hidden><label>Endereço de gravação<input id="ficha-url-input" type="url" autocomplete="off" placeholder="https://…powerplatform.com/…&amp;sig=…"></label><p class="help">Pedido ao administrador e colado uma única vez. Fica guardado só neste navegador.</p></div>
 <p id="ficha-erro" class="form-error" role="alert"></p>
-<div class="dialog-actions"><button class="link-btn" id="ficha-mudar-url" type="button">Endereço de gravação</button><span></span><button class="outline" id="ficha-cancelar" type="button">Fechar</button><button class="primary" id="ficha-editar" type="button" hidden>Editar</button><button class="primary" id="ficha-guardar" type="submit" hidden>Guardar</button></div></footer>
+<div class="dialog-actions"><button class="link-btn" id="ficha-mudar-url" type="button">Endereço de gravação</button><span></span><button class="outline" id="ficha-cancelar" type="button">Fechar</button><button class="outline" id="ficha-transferir" type="button" hidden>Transferir para outra empresa</button><button class="primary" id="ficha-editar" type="button" hidden>Editar</button><button class="primary" id="ficha-guardar" type="submit" hidden>Guardar</button></div></footer>
 </form>
 </dialog>
 <dialog id="relatorio" class="relatorio" aria-labelledby="rel-titulo">

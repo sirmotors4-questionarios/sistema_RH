@@ -93,7 +93,12 @@ export function contratoNoPeriodo(f, adendas, {inicio, fim}) {
   const saida = data(vigente(adendas, f, "Data de Saída", fim, campo(f, "Data de Saída", "Data de Saida", "Data Saída", "Data Saida", "Data Demissão", "Data Demissao")));
   const prazo = fimContratoVigente(f, adendas, fim);
   const indet = tipoIndeterminado(tipo);
-  const r = {vigente: false, motivo: "", inicioContrato: admissao, fimContrato: ""};
+  // Transferido de outra empresa do grupo: a Data Admissao mantém a antiguidade, mas nesta empresa só se paga
+  // a partir da Data Entrada Empresa.
+  const entrada = data(campo(f, "Data Entrada Empresa"));
+  const inicioEf = entrada && (!admissao || entrada > admissao) ? entrada : admissao;
+  const r = {vigente: false, motivo: "", inicioContrato: inicioEf, fimContrato: ""};
+  if (entrada && entrada > fim) return {...r, motivo: "Entrada nesta empresa (transferência) posterior ao fim do período 21–20."};
   if (admissao && admissao > fim) return {...r, motivo: "Admissão posterior ao fim do período 21–20."};
   // A data mostrada diz ao utilizador qual o campo a corrigir quando o Estado ainda diz Activo.
   if (saida && saida < inicio) return {...r, motivo: "Contrato cessado: Data de Saída " + saida.slice(8, 10) + "/" + saida.slice(5, 7) + "/" + saida.slice(0, 4) + " no cadastro (antes deste período)" +
@@ -103,7 +108,7 @@ export function contratoNoPeriodo(f, adendas, {inicio, fim}) {
   let fimEf = saida;
   if (!indet && prazo && (!fimEf || prazo < fimEf)) fimEf = prazo;
   return {vigente: true, motivo: indet ? "Contrato indeterminado vigente." : prazo ? "Contrato com prazo vigente." : "Contrato vigente; sem data final cadastrada.",
-    inicioContrato: admissao, fimContrato: fimEf};
+    inicioContrato: inicioEf, fimContrato: fimEf};
 }
 
 // Tarifa das Settings (tbl_parametros_pagamento): Regime + Categoria (= Profissão) + vigência; "Não" em Activo exclui.

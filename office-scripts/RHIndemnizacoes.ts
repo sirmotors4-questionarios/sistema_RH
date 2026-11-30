@@ -63,6 +63,8 @@ interface Pedido {
   // acessos
   email?: string; perfil?: string; estado?: string; chave?: string; chaveActual?: string; chaveNova?: string; idUtilizador?: string;
   modulo?: string; op?: string; criterio?: string; faixas?: Faixa[]; ano?: number; mesNome?: string;
+  // transferência entre empresas
+  empresaDestino?: string; codigoDestino?: string; dataSaida?: string; dataEntrada?: string;
 }
 interface Faixa { escalao: string; inicio: number; }
 
@@ -82,6 +84,7 @@ function main(workbook: ExcelScript.Workbook, accao: string, dados: string, util
     // Os escalões também chegam por qualquer acção já aceite pelo fluxo, com dados.modulo = "escaloes".
     if (a === "escaloes" || p.modulo === "escaloes") return escaloes(workbook, p, utilizador);
     if (p.modulo === "acessos") return acessos(workbook, p, utilizador);
+    if (a === "transferir" || p.modulo === "transferir") return transferirColaborador(workbook, p, utilizador);
     const ind = workbook.getTable(T_IND), pre = workbook.getTable(T_PRE);
     if (!ind || !pre) return erro("As tabelas das indemnizações ainda não existem. Corra a acção «preparar».");
     if (a === "listar") return {ok: true, accao: a, listaIndemnizacoes: ler(ind), listaPrestacoes: ler(pre)};
@@ -725,4 +728,63 @@ function eSuperadministrador(workbook: ExcelScript.Workbook, utilizador: string)
   if (!t) return false;
   const c = contas(t).filter(x => x.email === emailNorm(utilizador));
   return c.length === 1 && c[0].activo && c[0].perfil === "Superadministrador";
+}
+
+
+// ======================================================================== transferência entre empresas
+// O mesmo colaborador passa de uma empresa do grupo para outra com um novo código. Numa só operação:
+// - a linha de origem fica Inactivo, com Data de Saída e Motivo «Transferência para EMPRESA | CÓDIGO»;
+// - é criada a linha de destino com TODOS os dados da origem (incluindo a Data Admissao, que mantém a antiguidade
+//   para férias e indemnizações) e com Data Entrada Empresa, Empresa Anterior e Codigo Anterior (ligação ao histórico).
+// Colunas calculadas (fórmulas) não são copiadas como valor: a nova linha recebe as mesmas fórmulas.
+const COL_TRANSF = ["Data Entrada Empresa", "Empresa Anterior", "Codigo Anterior"];
+const PERFIS_TRANSF = ["Superadministrador", "Administrador RH"];
+function perfilDe(workbook: ExcelScript.Workbook, utilizador: string): string {
+  const t = workbook.getTable(T_UTIL);
+  if (!t) return "";
+  const c = contas(t).filter(x => x.email === emailNorm(utilizador));
+  return c.length === 1 && c[0].activo ? c[0].perfil : "";
+}
+function transferirColaborador(workbook: ExcelScript.Workbook, p: Pedido, utilizador: string): Resultado {
+  if (PERFIS_TRANSF.indexOf(perfilDe(workbook, utilizador)) < 0) return erro("Só o Superadministrador ou o Administrador RH podem transferir colaboradores.");
+  const func = workbook.getTable(T_FUNC);
+  if (!func) return erro("Tabela tbl_funcionarios não encontrada.");
+  const empresa = String(p.empresa || "").trim(), codigo = normCodigo(p.codigo);
+  const destino = String(p.empresaDestino || "").trim(), codDest = normCodigo(p.codigoDestino);
+  const sS = serie(String(p.dataSaida || "")), sE = serie(String(p.dataEntrada || ""));
+  const erros: string[] = [];
+  if (!destino) erros.push("Indique a empresa de destino.");
+  if (!codDest) erros.push("Indique o novo código na empresa de destino.");
+  if (/['"<>|]/.test(destino + codDest)) erros.push("Empresa e código não podem ter aspas, < > nem |.");
+  if (destino && destino.toUpperCase() === empresa.toUpperCase()) erros.push("A empresa de destino tem de ser diferente da de origem.");
+  if (!isFinite(sS)) erros.push("Data de saída inválida.");
+  if (!isFinite(sE)) erros.push("Data de entrada inválida.");
+  if (isFinite(sS) && isFinite(sE) && sE <= sS) erros.push("A data de entrada tem de ser posterior à data de saída (evita pagar o mesmo dia nas duas empresas).");
+  const iO = linhaColaborador(func, empresa, codigo);
+  if (iO < 0) erros.push("Colaborador não encontrado: " + empresa + " / " + codigo + ".");
+  if (destino && codDest && linhaColaborador(func, destino, codDest) >= 0) erros.push("Já existe o código " + codDest + " na empresa " + destino + ".");
+  if (erros.length) return {ok: false, accao: "transferir", erro: erros.join(" "), erros};
+  for (const c of COL_TRANSF) if (cabecalho(func).indexOf(c) < 0) func.addColumn(-1, undefined, c);
+  const cab = cabecalho(func), corpo = func.getRangeBetweenHeaderAndTotal();
+  const linhaO = corpo.getRow(iO), valores = linhaO.getValues()[0] as Celula[], formulas = linhaO.getFormulas()[0] as Celula[];
+  const col = (n: string) => cab.indexOf(n);
+  const iEst = col("Estado"), iAdm = col("Data Admissao");
+  if (iEst >= 0 && /^inactiv|^inativ/.test(semAcento(textoCelula(valores[iEst])))) return erro("O colaborador já está Inactivo na empresa de origem.");
+  if (iAdm >= 0 && typeof valores[iAdm] === "number" && sS < (valores[iAdm] as number)) return erro("A data de saída é anterior à admissão.");
+  const agora = agoraSerie();
+  // Código no mesmo formato da origem (número ou texto com zeros à esquerda).
+  const codCel: Celula = typeof valores[col("Codigo")] === "number" && /^\d+$/.test(codDest) ? Number(codDest) : codDest;
+  const nova: Celula[] = formulas.map((f, j) => (typeof f === "string" && f.startsWith("=")) ? f : valores[j]);
+  const por = (n: string, v: Celula) => { const j = col(n); if (j >= 0) nova[j] = v; };
+  por("Empresa", destino); por("Codigo", codCel); por("Chave_RH", destino.toUpperCase() + "|" + codDest);
+  por("Estado", "Activo"); por("Data de Saída", ""); por("Motivo", "");
+  por("Data Entrada Empresa", sE); por("Empresa Anterior", empresa); por("Codigo Anterior", codigo);
+  por("Data Criacao", agora); por("Data Ultima Alteracao", agora); por("Utilizador Alteracao", utilizador);
+  // Origem: sai na data indicada (as fórmulas da linha mantêm-se).
+  definirCelulas(func, iO, {"Estado": "Inactivo", "Data de Saída": sS, "Motivo": "Transferência para " + destino + " | " + codDest,
+    "Data Ultima Alteracao": agora, "Utilizador Alteracao": utilizador});
+  func.addRows(-1, [nova]);
+  const n = func.getRowCount(), fmt = (nome: string, f: string) => { const j = col(nome); if (j >= 0) corpo.getCell(n - 1, j).setNumberFormat(f); };
+  fmt("Data Entrada Empresa", "dd/mm/yyyy");
+  return {ok: true, accao: "transferir", id: destino.toUpperCase() + "|" + codDest};
 }
