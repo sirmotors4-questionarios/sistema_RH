@@ -12,7 +12,9 @@ const COLUNAS_FUNCIONARIOS = {
   "Data Admissao": ["Data Admissao", "Data de Admissão", "Data Admissão"], "Data Saida": ["Data Saida", "Data de Saída", "Data Saída"],
   "Estado": ["Estado"], "Estado de Reforma": ["Estado de Reforma", "Estado Reforma"], "TipoContrato": ["TipoContrato", "Tipo de Contrato"],
   "RegimePagamento": ["RegimePagamento", "Regime de Pagamento"], "Nacionalidade": ["Nacionalidade"], "Estado Civil": ["Estado Civil"],
-  "Motivo de saída": ["Motivo de saída", "Motivo de Saída", "Motivo Saida"]
+  "Motivo de saída": ["Motivo de saída", "Motivo de Saída", "Motivo Saida", "Motivo"],
+  // Transferência entre empresas do grupo (não é admissão nem saída no grupo)
+  "Empresa Anterior": ["Empresa Anterior"], "Codigo Anterior": ["Codigo Anterior"], "Data Entrada Empresa": ["Data Entrada Empresa"]
 };
 const COLUNAS_LANCAMENTOS = ["Empresa", "Codigo", "Nome", "Departamento", "Profissao", "Ano", "Mês", "RegimePagamento", "Dias Trabalhados",
   "Faltas Justificadas", "Faltas Injustificadas", "Horas Extras", "Subsídios", "Bónus", "Outros Acréscimos", "Adiantamentos", "Empréstimos",

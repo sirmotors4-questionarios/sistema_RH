@@ -17,7 +17,7 @@ const NIVEL = {Baixo: "low", "Médio": "mid", Bom: "good"};
 
 export function criarFicha(ctx) {
   const dlg = $("ficha");
-  let modo = "ver", original = {}, separador = "pessoais", avisoFechar = false;
+  let modo = "ver", original = {}, separador = "pessoais", avisoFechar = false, linhaBruta = null;
 
   // ---------- construção ----------
   const tabs = $("ficha-tabs"), corpo = $("ficha-body");
@@ -114,6 +114,8 @@ export function criarFicha(ctx) {
     dlg.dataset.modo = modo;
     $("ficha-modo").textContent = {ver: "Visualização", editar: "Em edição", novo: "Novo colaborador"}[modo];
     $("ficha-editar").hidden = !ver || !ctx.podeGravar();
+    // Transferir: só para colaboradores activos já gravados e com permissão de gravação.
+    $("ficha-transferir").hidden = !ver || !ctx.podeGravar() || !ctx.transferir || !M.estaActivo(original.Estado);
     $("ficha-guardar").hidden = ver;
     $("ficha-cancelar").textContent = ver ? "Fechar" : "Cancelar";
     $("ficha-erro").textContent = "";
@@ -127,7 +129,7 @@ export function criarFicha(ctx) {
     const v = valores();
     $("ficha-avatar").textContent = iniciais(v.Nome);
     $("ficha-nome").textContent = v.Nome || (modo === "novo" ? "Novo colaborador" : "—");
-    $("ficha-id").textContent = modo === "novo" ? "Preencha o Código, a Empresa e o Nome (obrigatórios)." : "Código " + (original.Codigo || "") + " · " + (original.Empresa || "");
+    $("ficha-id").textContent = modo === "novo" ? "Preencha o Código, a Empresa e o Nome (obrigatórios)." : "Código " + (original.Codigo || "") + " · " + (original.Empresa || "") + ligacaoTransferencia();
     const est = $("ficha-estado");
     est.hidden = !v.Estado; est.textContent = v.Estado; est.classList.toggle("off", !M.activo(v.Estado));
   }
@@ -210,7 +212,7 @@ export function criarFicha(ctx) {
 
   // ---------- abrir / fechar ----------
   function abrir(novoModo, linha) {
-    original = linha ? M.linhaParaFormulario(linha) : {};
+    original = linha ? M.linhaParaFormulario(linha) : {}; linhaBruta = linha;
     preencherListas();
     inputs().forEach(i => { i.value = original[i.dataset.campo] ?? ""; });
     if (novoModo === "novo") { $("f-Estado").value = "Activo"; $("f-RegimePagamento").value = "Mensal"; }
@@ -221,6 +223,53 @@ export function criarFicha(ctx) {
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     (novoModo === "novo" ? $("f-Codigo") : $("ficha-cancelar")).focus();
   }
+  // Ligação ao registo anterior/seguinte de uma transferência entre empresas do grupo.
+  function ligacaoTransferencia() {
+    if (!linhaBruta) return "";
+    const emp = String(M.campo(linhaBruta, "Empresa Anterior") || "").trim(), cod = M.normalizarCodigo(M.campo(linhaBruta, "Codigo Anterior"));
+    const ent = M.data(M.campo(linhaBruta, "Data Entrada Empresa"));
+    if (emp) return " · transferido de " + emp + " | " + cod + (ent ? " em " + ent.split("-").reverse().join("/") : "") + " (antiguidade mantida)";
+    const mot = String(M.campo(linhaBruta, "Motivo") || "").trim();
+    return /^transfer[eê]ncia para /i.test(mot) ? " · " + mot.charAt(0).toLowerCase() + mot.slice(1) : "";
+  }
+
+  // ---------- transferência para outra empresa do grupo ----------
+  const tr = $("tr-dlg");
+  function proximoCodigo(empresa) {
+    const cods = ctx.funcionarios().filter(f => M.chaveRH(M.campo(f, "Empresa"), "") === M.chaveRH(empresa, ""))
+      .map(f => Number(M.normalizarCodigo(M.campo(f, "Codigo")))).filter(Number.isFinite);
+    return cods.length ? String(Math.max(...cods) + 1).padStart(4, "0") : "";
+  }
+  $("ficha-transferir").addEventListener("click", () => {
+    $("tr-quem").textContent = (original.Nome || "") + " · " + (original.Empresa || "") + " | " + (original.Codigo || "");
+    const empresas = [...new Set(ctx.funcionarios().map(f => String(M.campo(f, "Empresa") || "").trim()).filter(e => e && M.chaveRH(e, "") !== M.chaveRH(original.Empresa, "")))].sort();
+    $("tr-empresas").replaceChildren(...empresas.map(e => el("option", {value: e})));
+    $("tr-empresa").value = ""; $("tr-codigo").value = ""; $("tr-saida").value = ""; $("tr-entrada").value = ""; $("tr-erro").textContent = "";
+    if (typeof tr.showModal === "function") tr.showModal(); else tr.setAttribute("open", "");
+    $("tr-empresa").focus();
+  });
+  $("tr-empresa").addEventListener("change", () => { if (!$("tr-codigo").value) $("tr-codigo").value = proximoCodigo($("tr-empresa").value); });
+  $("tr-saida").addEventListener("change", () => {
+    if ($("tr-entrada").value || !$("tr-saida").value) return;
+    const d = new Date($("tr-saida").value + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); $("tr-entrada").value = d.toISOString().slice(0, 10);
+  });
+  $("tr-cancelar").addEventListener("click", () => tr.close());
+  $("tr-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const pedido = {empresa: original.Empresa, codigo: original.Codigo, empresaDestino: $("tr-empresa").value.trim(),
+      codigoDestino: M.normalizarCodigo($("tr-codigo").value), dataSaida: $("tr-saida").value, dataEntrada: $("tr-entrada").value};
+    const erros = M.validarTransferencia(pedido, ctx.funcionarios());
+    if (erros.length) { $("tr-erro").textContent = erros.join(" "); return; }
+    const btn = $("tr-confirmar"); btn.disabled = true; btn.textContent = "A transferir…"; $("tr-erro").textContent = "";
+    try {
+      await ctx.transferir(pedido);
+      tr.close(); fechar(true);
+      ctx.aviso("Transferido: " + pedido.empresa + " | " + pedido.codigo + " → " + pedido.empresaDestino + " | " + pedido.codigoDestino + ". A actualizar o cadastro…");
+      await ctx.recarregar();
+    } catch (err) { $("tr-erro").textContent = err.message; }
+    finally { btn.disabled = false; btn.textContent = "Transferir"; }
+  });
+
   function fechar(forcar = false) {
     if (!forcar && sujo() && !avisoFechar) {
       avisoFechar = true;

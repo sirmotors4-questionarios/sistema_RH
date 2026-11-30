@@ -95,3 +95,13 @@ Devolve `{ok, modo, recebidas, inseridas, duplicadasNoPedido, jaExistentes, erro
 
 A lógica foi verificada fora do Excel com uma tabela simulada (validar, gravar, repetir, duplicados,
 escrita em coluna com fórmula, coluna desconhecida). Falta o teste real na cópia do ficheiro.
+
+## Transferência entre empresas do grupo (`RHIndemnizacoes`, accao/modulo `transferir`)
+Na ficha do colaborador: **Transferir para outra empresa** (Superadministrador ou Administrador RH). Numa só operação no Excel:
+- a linha de origem fica **Inactivo**, com a **Data de Saída** indicada e **Motivo** `Transferência para EMPRESA | CÓDIGO`;
+- é criada a linha de destino com **todos os dados** da origem (incluindo a **Data Admissao**, que mantém a antiguidade
+  para férias e indemnizações), o novo código, **Data Entrada Empresa**, **Empresa Anterior** e **Codigo Anterior**
+  (as três colunas são acrescentadas à `tbl_funcionarios` na primeira transferência). Colunas com fórmula recebem a mesma fórmula.
+
+Efeitos: na folha, a origem é paga até à data de saída e o destino a partir da data de entrada; nos relatórios e no
+dashboard, a transferência **não conta como saída nem admissão no grupo** (aparece à parte, como transferência).

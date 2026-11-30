@@ -255,3 +255,9 @@ export async function adendaRevogar({ids, motivo}, deps = {}) {
 export async function indemnizacaoAnular({id, observacoes = ''}, deps = {}) {
   return resultadoScript(await callApi('indemnizacao_anular', {...deps, params: {dados: JSON.stringify({id, observacoes})}}));
 }
+
+// Transferência entre empresas do grupo (Office Script RHIndemnizacoes, accao/modulo "transferir"):
+// origem fica Inactivo com Data de Saída; destino é criado com os mesmos dados, novo código e Data Entrada Empresa.
+export async function transferirColaborador({empresa, codigo, empresaDestino, codigoDestino, dataSaida, dataEntrada}, deps = {}) {
+  return callApi('indemnizacoes_listar', {...deps, params: {dados: JSON.stringify({modulo: 'transferir', empresa, codigo, empresaDestino, codigoDestino, dataSaida, dataEntrada})}}).then(resultadoScript);
+}

@@ -173,3 +173,13 @@ _t('reactivar um colaborador apaga a Data de Saída e o Motivo', () => {
   _a.equal(_vc(original, 'editar', {original}).dados['Data de Saída'], '2026-07-20');
   _a.ok(_ea('Activa') && _ea('ACTIVO') && !_ea('Inactivo') && !_ea(''));
 });
+
+import {validarTransferencia as _vt} from '../rh-modulos.js';
+_t('validar transferência entre empresas', () => {
+  const f = [{Empresa: 'METROBUS', Codigo: '0300'}];
+  const ok = {empresa: 'SIR', codigo: '0040', empresaDestino: 'METROBUS', codigoDestino: '301', dataSaida: '2026-11-20', dataEntrada: '2026-11-21'};
+  _a.deepEqual(_vt(ok, f), []);
+  _a.match(_vt({...ok, codigoDestino: '0300'}, f).join(), /Já existe/);
+  _a.match(_vt({...ok, empresaDestino: 'sir'}, f).join(), /diferente/);
+  _a.match(_vt({...ok, dataEntrada: '2026-11-20'}, f).join(), /posterior/);
+});

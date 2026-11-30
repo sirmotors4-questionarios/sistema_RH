@@ -16,7 +16,7 @@ const anterior = (ano, mes) => mes === 1 ? {ano: ano - 1, mes: 12} : {ano, mes: 
 const IDADE_REFORMA = {M: 60, F: 55}; // como modRH_Dashboard.bas
 
 export const CATALOGO = Object.freeze([
-  {id: "salarial", titulo: "Relatório Mensal de Processamento Salarial", icone: "▦", precisa: ["mes", "anterior"],
+  {id: "salarial", titulo: "Relatório Mensal de Processamento Salarial", icone: "▦", precisa: ["mes", "anterior", "cadastro"],
    descricao: "Síntese da folha do mês: massa salarial, descontos, líquido e custo para a empresa, por empresa e departamento, com a comparação ao mês anterior."},
   {id: "encargos", titulo: "Mapa de Encargos Sociais e Fiscais", icone: "§", precisa: ["mes"],
    descricao: "INSS (colaborador e entidade empregadora) e IRPS retido no mês, por empresa e por colaborador — base para entrega e contabilização."},
@@ -59,7 +59,7 @@ function folha(rows, ano, mes, empresa) {
 }
 
 // ---------------------------------------------------------------- 1. processamento salarial
-export function relatorioSalarial({lancMes, lancAnterior, ano, mes, empresa = ""}) {
+export function relatorioSalarial({lancMes, lancAnterior, ano, mes, empresa = "", funcionarios = []}) {
   const r = cabecalho("salarial", {periodo: nomeMes(ano, mes), ambito: textoEmpresa(empresa)});
   const L = folha(lancMes, ano, mes, empresa);
   const ant = anterior(ano, mes);
@@ -94,21 +94,28 @@ export function relatorioSalarial({lancMes, lancAnterior, ano, mes, empresa = ""
   if (A.length) {
     const mapaA = new Map(A.map(l => [M.chaveRH(l.empresa, l.codigo), l]));
     const mapaL = new Map(L.map(l => [M.chaveRH(l.empresa, l.codigo), l]));
-    const novos = L.filter(l => !mapaA.has(M.chaveRH(l.empresa, l.codigo)));
-    const sairam = A.filter(l => !mapaL.has(M.chaveRH(l.empresa, l.codigo)));
+    // Transferidos entre empresas: a mesma pessoa com chave nova; aparecem como «Transferido», não como entrada/saída.
+    const tr = transferencias(funcionarios), trNovas = new Set(tr.values());
+    const transfNovo = l => trNovas.has(M.chaveRH(l.empresa, l.codigo)), transfSaiu = l => tr.has(M.chaveRH(l.empresa, l.codigo));
+    const novosTodos = L.filter(l => !mapaA.has(M.chaveRH(l.empresa, l.codigo)));
+    const sairamTodos = A.filter(l => !mapaL.has(M.chaveRH(l.empresa, l.codigo)));
+    const novos = novosTodos.filter(l => !transfNovo(l)), sairam = sairamTodos.filter(l => !transfSaiu(l));
+    const transf = [...novosTodos.filter(transfNovo).map(l => ["Transferido (entrou)", l]), ...sairamTodos.filter(transfSaiu).map(l => ["Transferido (saiu)", l])];
     const variacoes = L.filter(l => mapaA.has(M.chaveRH(l.empresa, l.codigo)))
       .map(l => ({l, d: l.liquido - mapaA.get(M.chaveRH(l.empresa, l.codigo)).liquido})).filter(x => Math.abs(x.d) >= 0.01)
       .sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 15);
     const sec = empresa ? 3 : 4;
     r.secoes.push({titulo: `${sec}. Alterações face a ${nomeMes(ant.ano, ant.mes)}`, paragrafos: [
-      `${int(novos.length)} colaborador(es) processado(s) pela primeira vez e ${int(sairam.length)} que deixaram de ser processados. ` +
+      `${int(novos.length)} colaborador(es) processado(s) pela primeira vez e ${int(sairam.length)} que deixaram de ser processados` +
+      (transf.length ? ` (sem contar ${int(transf.length)} movimento(s) de transferência entre empresas do grupo)` : "") + `. ` +
       (variacoes.length ? `As ${int(variacoes.length)} maiores variações de salário líquido estão abaixo.` : "Não há variações de salário líquido entre os colaboradores comuns aos dois meses.")],
       tabela: variacoes.length ? {cols: [{t: "Código"}, {t: "Nome"}, {t: "Departamento"}, {t: "Líquido anterior", num: true}, {t: "Líquido actual", num: true}, {t: "Variação", num: true}],
         linhas: variacoes.map(({l, d}) => [l.codigo, l.nome, l.departamento, mt(l.liquido - d), mt(l.liquido), sinal(d)])} : null});
-    if (novos.length || sairam.length) r.secoes.push({titulo: `${sec + 1}. Entradas e saídas na folha`, tabela: {
+    if (novos.length || sairam.length || transf.length) r.secoes.push({titulo: `${sec + 1}. Entradas e saídas na folha`, tabela: {
       cols: [{t: "Situação"}, {t: "Código"}, {t: "Nome"}, {t: "Empresa"}, {t: "Departamento"}, {t: "Líquido", num: true}],
       linhas: [...novos.map(l => ["Novo na folha", l.codigo, l.nome, l.empresa, l.departamento, mt(l.liquido)]),
-               ...sairam.map(l => ["Saiu da folha", l.codigo, l.nome, l.empresa, l.departamento, mt(l.liquido)])]}});
+               ...sairam.map(l => ["Saiu da folha", l.codigo, l.nome, l.empresa, l.departamento, mt(l.liquido)]),
+               ...transf.map(([s, l]) => [s, l.codigo, l.nome, l.empresa, l.departamento, mt(l.liquido)])]}});
   }
   // Estado do processamento
   const estados = agrupar(L, l => l.estado || "Pendente", {});
@@ -167,6 +174,18 @@ function antiguidade(iso, hoje) {
 const sexoCurto = v => { const s = t(v).toUpperCase(); return s === "M" || s === "MASCULINO" ? "M" : s === "F" || s === "FEMININO" ? "F" : ""; };
 const reformadoV = v => ["SIM", "REFORMADO", "REFORMADA"].includes(t(v).toUpperCase());
 
+// Transferência entre empresas do grupo: a linha de origem tem Motivo «Transferência para EMPRESA | CÓDIGO»
+// e a de destino tem Empresa Anterior / Codigo Anterior. Não conta como saída nem como admissão no grupo.
+export const eTransferenciaSaida = f => /^transfer[eê]ncia para /i.test(t(M.campo(f, "Motivo", "Motivo de saída", "Motivo de Saída")));
+export const eTransferenciaEntrada = f => t(M.campo(f, "Empresa Anterior")) !== "";
+// Pares (chave antiga → chave nova) de colaboradores transferidos, a partir do cadastro.
+export function transferencias(funcionarios = []) {
+  const m = new Map();
+  for (const f of funcionarios) if (eTransferenciaEntrada(f))
+    m.set(M.chaveRH(M.campo(f, "Empresa Anterior"), M.campo(f, "Codigo Anterior")), M.chaveRH(M.campo(f, "Empresa"), M.campo(f, "Codigo")));
+  return m;
+}
+
 export function pessoas(funcionarios, hoje) {
   return funcionarios.map(f => {
     const nasc = M.data(M.campo(f, "Data Nascimento", "Data de Nascimento", "DataNascimento"));
@@ -179,7 +198,11 @@ export function pessoas(funcionarios, hoje) {
       activo: M.activo(M.campo(f, "Estado")), reformado: reformadoV(M.campo(f, "Estado de Reforma")),
       idade: id, antiguidade: antiguidade(adm, hoje), admissao: adm,
       saida: M.data(M.campo(f, "Data Saida", "Data de Saída", "Data Saída")),
-      motivo: t(M.campo(f, "Motivo de saída", "Motivo de Saída", "Motivo Saida")),
+      motivo: t(M.campo(f, "Motivo de saída", "Motivo de Saída", "Motivo Saida", "Motivo")),
+      // Transferência entre empresas do grupo (não é saída nem admissão no grupo)
+      transfSaida: eTransferenciaSaida(f), transfEntrada: eTransferenciaEntrada(f),
+      entradaEmpresa: M.data(M.campo(f, "Data Entrada Empresa")), empresaAnterior: t(M.campo(f, "Empresa Anterior")),
+      codigoAnterior: M.normalizarCodigo(M.campo(f, "Codigo Anterior")),
       contrato: t(M.campo(f, "TipoContrato", "Tipo de Contrato")), regime: t(M.campo(f, "RegimePagamento")),
       emIdadeReforma: id != null && IDADE_REFORMA[s] != null && id >= IDADE_REFORMA[s]
     };
@@ -248,8 +271,11 @@ export function relatorioEfectivo({funcionarios, empresa = "", hoje}) {
 export function relatorioMovimentacao({funcionarios, ano, empresa = "", efectivoMedio = 0, hoje}) {
   const r = cabecalho("movimentacao", {periodo: "Ano de " + ano, ambito: textoEmpresa(empresa)});
   const P = pessoas(filtroEmpresa(funcionarios, empresa), hoje);
-  const ent = P.filter(p => p.admissao.startsWith(String(ano))).sort((a, b) => a.admissao.localeCompare(b.admissao));
-  const sai = P.filter(p => p.saida.startsWith(String(ano))).sort((a, b) => a.saida.localeCompare(b.saida));
+  // Transferências entre empresas do grupo não são admissões nem saídas (a pessoa continua no grupo).
+  const ent = P.filter(p => !p.transfEntrada && p.admissao.startsWith(String(ano))).sort((a, b) => a.admissao.localeCompare(b.admissao));
+  const sai = P.filter(p => !p.transfSaida && p.saida.startsWith(String(ano))).sort((a, b) => a.saida.localeCompare(b.saida));
+  const trE = P.filter(p => p.transfEntrada && (p.entradaEmpresa || "").startsWith(String(ano)));
+  const trS = P.filter(p => p.transfSaida && p.saida.startsWith(String(ano)));
   const activos = P.filter(p => p.activo).length;
   const media = efectivoMedio || activos;
   r.kpis = [
@@ -258,7 +284,8 @@ export function relatorioMovimentacao({funcionarios, ano, empresa = "", efectivo
     {rotulo: "Saldo", valor: (ent.length - sai.length > 0 ? "+" : "") + int(ent.length - sai.length), nota: "admissões − saídas"},
     {rotulo: "Taxa de rotatividade", valor: pct(sai.length, media), nota: "saídas / efectivo médio (" + int(media) + ")"},
     {rotulo: "Efectivo activo actual", valor: int(activos), nota: "cadastro"},
-    {rotulo: "Taxa de entrada", valor: pct(ent.length, media), nota: "admissões / efectivo médio"}
+    {rotulo: "Taxa de entrada", valor: pct(ent.length, media), nota: "admissões / efectivo médio"},
+    {rotulo: "Transferências no grupo", valor: int(empresa ? trE.length + trS.length : trE.length), nota: empresa ? int(trE.length) + " entrada(s) · " + int(trS.length) + " saída(s); fora das taxas" : "entre empresas; não contam como admissão nem saída"}
   ];
   r.secoes.push({titulo: "1. Síntese", paragrafos: [
     `Em ${ano} registaram-se ${int(ent.length)} admissões e ${int(sai.length)} saídas (${textoEmpresa(empresa).toLowerCase()}), um saldo de ${ent.length - sai.length >= 0 ? "+" : ""}${int(ent.length - sai.length)} colaboradores. ` +
@@ -279,7 +306,15 @@ export function relatorioMovimentacao({funcionarios, ano, empresa = "", efectivo
       linhas: sai.map(p => [fd(p.saida), p.codigo, p.nome, p.empresa, p.departamento,
         p.admissao ? (((new Date(p.saida) - new Date(p.admissao)) / 31557600000).toFixed(1).replace(".", ",") + " anos") : "—", p.motivo || "(Sem informação)"])} : null});
   if (sai.length) r.secoes.push({titulo: "5. Motivos de saída", tabela: tabelaContagem("Motivo", sai, p => p.motivo, sai.length)});
-  r.notas.push("Admissões e saídas segundo as datas de admissão e de saída registadas no cadastro.");
+  // Transferências: na vista do grupo, uma linha por pessoa (de → para); numa empresa, entradas e saídas por transferência.
+  const linhasTr = empresa
+    ? [...trE.map(p => [fd(p.entradaEmpresa), "Entrada", p.nome, p.empresaAnterior + " | " + p.codigoAnterior, p.empresa + " | " + p.codigo]),
+       ...trS.map(p => [fd(p.saida), "Saída", p.nome, p.empresa + " | " + p.codigo, p.motivo.replace(/^transfer[eê]ncia para /i, "")])]
+    : trE.map(p => [fd(p.entradaEmpresa), "Transferência", p.nome, p.empresaAnterior + " | " + p.codigoAnterior, p.empresa + " | " + p.codigo]);
+  r.secoes.push({titulo: (sai.length ? "6" : "5") + ". Transferências entre empresas do grupo", paragrafos: linhasTr.length
+    ? ["O colaborador continua no grupo, com a mesma antiguidade: estas mudanças não entram nas admissões, nas saídas nem na rotatividade."] : ["Sem transferências no ano."],
+    tabela: linhasTr.length ? {cols: [{t: "Data"}, {t: "Movimento"}, {t: "Nome"}, {t: "De"}, {t: "Para"}], linhas: linhasTr.sort((a, b) => a[0].split("/").reverse().join().localeCompare(b[0].split("/").reverse().join()))} : null});
+  r.notas.push("Admissões e saídas segundo as datas de admissão e de saída registadas no cadastro; as transferências entre empresas do grupo são mostradas à parte.");
   return r;
 }
 

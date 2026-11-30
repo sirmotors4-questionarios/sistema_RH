@@ -6,7 +6,7 @@ import * as AD from "./adendas-ui.js";
 import * as LC from "./lancamentos-colunas.js";
 import {iniciarPainel} from "./painel.js";
 import {iniciarAcessos} from "./acessos-ui.js";
-import {loadModulo, loadConfiguracoes, acessoTrocar, PODE_TROCAR_CODIGO, acessosListar, acessosGravar, acessosCodigo, gravarColaborador, gravarNovoMes, gravarLancamento, operarLancamentos, finalizarMes, indemnizacoesListar, adendaRegistar, adendaAplicar, adendaRevogar, colaboradoresChaves} from "./rh-api.js";
+import {loadModulo, loadConfiguracoes, acessoTrocar, PODE_TROCAR_CODIGO, acessosListar, acessosGravar, acessosCodigo, gravarColaborador, gravarNovoMes, gravarLancamento, operarLancamentos, finalizarMes, indemnizacoesListar, adendaRegistar, adendaAplicar, adendaRevogar, colaboradoresChaves, transferirColaborador} from "./rh-api.js";
 import {urlGravacao, guardarUrlGravacao, urlIndemnizacoes, guardarUrlIndemnizacoes, urlGuardada, sessaoAcesso, entrarComCodigo, sairAcesso, chaveAcesso, validarEmail, validarCodigo, CODIGO_MINIMO, actualizarChaveSessao, gerarCodigoTemporario, linkConfiguracao, lerConfiguracaoDoLink} from "./rh-acesso.js";
 import * as M from "./rh-modulos.js";
 import {criarFicha} from "./ficha.js";
@@ -781,6 +781,8 @@ const ficha=criarFicha({
  utilizador:()=>sessaoAcesso()?.email||"",
  urlGravacao,guardarUrlGravacao,
  gravar:(modo,pedido)=>gravarFicha(modo,pedido),
+ // Transferência entre empresas do grupo (Office Script RHIndemnizacoes, pelo mesmo fluxo das adendas).
+ transferir:p=>transferirColaborador(p,transpAd()),
  recarregar:()=>carregar("funcionarios",true),
  aviso:showToast
 });

@@ -262,3 +262,17 @@ test2('lançamentos Retirados ficam fora da folha e dos totais',()=>{
  assert2.deepEqual(_lf(rows,2026,4).map(x=>x.codigo),['0001','0003']);
  assert2.equal(_sr(rows).length,2);
 });
+
+import {contratoNoPeriodo as _cnp} from '../rh-folha.js';
+import _tt from 'node:test';
+import _aa from 'node:assert/strict';
+_tt('transferência: paga na nova empresa só a partir da Data Entrada Empresa, mantém a admissão', () => {
+  const per = {inicio: '2026-10-21', fim: '2026-11-20'};
+  const novo = {Empresa: 'METROBUS', Codigo: '0300', Estado: 'Activo', TipoContrato: 'Indeterminado', 'Data Admissao': 40000, 'Data Entrada Empresa': 46345, 'Empresa Anterior': 'SIR', 'Codigo Anterior': '0040'};
+  const c = _cnp(novo, [], per);
+  _aa.equal(c.vigente, true); _aa.equal(c.inicioContrato, '2026-11-19');
+  _aa.match(_cnp(novo, [], {inicio: '2026-09-21', fim: '2026-10-20'}).motivo, /transferência/);
+  const origem = {Empresa: 'SIR', Codigo: '0040', Estado: 'Inactivo', TipoContrato: 'Indeterminado', 'Data Admissao': 40000, 'Data de Saída': 46344, Motivo: 'Transferência para METROBUS | 0300'};
+  const o = _cnp(origem, [], per);
+  _aa.equal(o.vigente, true); _aa.equal(o.fimContrato, '2026-11-18');
+});
