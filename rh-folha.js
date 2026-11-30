@@ -74,7 +74,7 @@ const vigente = (ad, f, campoAlterado, dataRef, valorCadastro) => {
   return a ? a.valor : valorCadastro;
 };
 
-function fimContratoVigente(f, adendas, dataRef) {
+export function fimContratoVigente(f, adendas, dataRef) {
   let melhor = null;
   for (const c of CAMPOS_FIM_CONTRATO) {
     const a = adendaVigente(adendas, campo(f, "Empresa"), campo(f, "Codigo"), c, dataRef);
@@ -95,7 +95,9 @@ export function contratoNoPeriodo(f, adendas, {inicio, fim}) {
   const indet = tipoIndeterminado(tipo);
   const r = {vigente: false, motivo: "", inicioContrato: admissao, fimContrato: ""};
   if (admissao && admissao > fim) return {...r, motivo: "Admissão posterior ao fim do período 21–20."};
-  if (saida && saida < inicio) return {...r, motivo: "Contrato cessado antes deste período."};
+  // A data mostrada diz ao utilizador qual o campo a corrigir quando o Estado ainda diz Activo.
+  if (saida && saida < inicio) return {...r, motivo: "Contrato cessado: Data de Saída " + saida.slice(8, 10) + "/" + saida.slice(5, 7) + "/" + saida.slice(0, 4) + " no cadastro (antes deste período)" +
+    (estadoEncerrado(estado) ? "." : ", embora o Estado esteja «" + (estado || "vazio") + "»: se continua a trabalhar, apague a Data de Saída.")};
   if (!indet && prazo && prazo < inicio) return {...r, motivo: "Prazo do contrato terminou antes deste período."};
   if (estadoEncerrado(estado) && !saida) return {...r, motivo: "Colaborador inactivo (sem data de saída)."};
   let fimEf = saida;
