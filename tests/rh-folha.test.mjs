@@ -109,7 +109,35 @@ test('relatório comparativo: grupos, variação, peso e comentários', () => {
   assert.match(ops.comentario, /Ana transferido de Adm para Ops/);
   assert.match(ops.comentario, /Ana: 1 falta\(s\) \(-50,00 MT\)/);
   assert.match(adm.comentario, /Entrada de Eva/); assert.match(adm.comentario, /Saída de Rui/);
-  assert.match(adm.comentario, /Aumento global de 10 horas \(\+800,00 MT\)/);
+  assert.match(adm.comentario, /Ana transferido de Adm para Ops \(-1\s000,00 MT\)/); // também na origem
+});
+
+test('relatório comparativo: variações sem eventos, transferências na origem e horas', () => {
+  const L = (Codigo, Nome, Departamento, Mes, liq, extra = {}) => ({Codigo, Nome, Empresa: 'M', Departamento, Ano: '2026', 'Mês': Mes, 'Salario Liquido': String(liq), ...extra});
+  const H = (h, vu = '50') => ({RegimePagamento: 'Hora', 'Horas Trabalhadas': String(h), 'Valor Unitário': vu});
+  const l = [
+    // Hotel: mesmos 2 colaboradores, líquido desce 9% (vencimento menor)
+    L('1', 'Ana', 'Hotel', 'Janeiro', 40000, {Vencimento: '42000'}), L('1', 'Ana', 'Hotel', 'Fevereiro', 36400, {Vencimento: '38400'}),
+    L('2', 'Rui', 'Hotel', 'Janeiro', 35000, {Vencimento: '36000'}), L('2', 'Rui', 'Hotel', 'Fevereiro', 31850, {Vencimento: '32850'}),
+    // Fiscais: todos transferidos para Seguranças
+    L('3', 'Eva', 'Fiscais', 'Janeiro', 7000), L('3', 'Eva', 'Seguranças', 'Fevereiro', 7100),
+    // Ferrovia: horas por hora, e um mensal com horas preenchidas por engano (não conta)
+    L('4', 'Zé', 'Ferrovia', 'Janeiro', 5000, H(100)), L('4', 'Zé', 'Ferrovia', 'Fevereiro', 6000, H(120)),
+    L('5', 'Lu', 'Ferrovia', 'Janeiro', 30000, {RegimePagamento: 'Mensal', 'Horas Trabalhadas': '10', 'Valor Unitário': '30000'}),
+    L('5', 'Lu', 'Ferrovia', 'Fevereiro', 30000, {RegimePagamento: 'Mensal', 'Horas Trabalhadas': '0', 'Valor Unitário': '30000'}),
+    // Estável: variação mínima
+    L('6', 'Bia', 'Estável', 'Janeiro', 10000), L('6', 'Bia', 'Estável', 'Fevereiro', 10050)
+  ];
+  const r = F.relatorioComparativo(l, 2026, 2);
+  const G = d => r.grupos.find(g => g.departamento === d).comentario;
+  assert.doesNotMatch(G('Hotel'), /Sem alterações/);
+  assert.match(G('Hotel'), /Variação nos 2 colaborador\(es\) que se mantiveram: -6\s750,00 MT \(-9%\) — vencimento -6\s750,00 MT\./);
+  assert.match(G('Hotel'), /Maiores variações: Ana \(-3\s600,00 MT\), Rui \(-3\s150,00 MT\)/);
+  assert.match(G('Fiscais'), /Eva transferido de Fiscais para Seguranças \(-7\s000,00 MT\)/);
+  assert.match(G('Seguranças'), /Eva transferido de Fiscais para Seguranças \(\+7\s100,00 MT\)/);
+  assert.match(G('Ferrovia'), /Aumento global de 20 horas \(\+1\s000,00 MT\)\./);
+  assert.doesNotMatch(G('Ferrovia'), /\+-|-\+/);
+  assert.equal(G('Estável'), 'Sem alterações relevantes identificadas.');
 });
 
 test('novo mês: contrato e adendas no período 21–20 (admissão, saída, renovação, vencimento)', () => {
