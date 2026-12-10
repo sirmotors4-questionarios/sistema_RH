@@ -342,6 +342,11 @@ export function somar(linhas, k) { return linhas.reduce((s, l) => s + (Number(l[
 
 // ---------- relatório comparativo (mês seleccionado vs anterior, base Salário Líquido) ----------
 const fmt2 = v => new Intl.NumberFormat("pt-PT", {minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always"}).format(v);
+const mt = v => (v > 0.004 ? "+" : v < -0.004 ? "-" : "") + fmt2(Math.abs(v)) + " MT";
+const num = v => String(Math.round(v * 100) / 100).replace(".", ",");
+const pct = v => (v > 0 ? "+" : v < 0 ? "-" : "") + num(Math.abs(v) * 100) + "%";
+// Variação relevante: pelo menos 1 000 MT ou 2% do valor anterior.
+const relevante = (v, anterior) => Math.abs(v) >= 1000 || (anterior > 0 && Math.abs(v) / anterior >= 0.02);
 export function relatorioComparativo(lancamentos, ano, mes) {
   const act = {ano: Number(ano), mes: Number(mes)}, ant = act.mes === 1 ? {ano: act.ano - 1, mes: 12} : {ano: act.ano, mes: act.mes - 1};
   const grupo = l => texto(campo(l, "Empresa")) + "|" + texto(campo(l, "Departamento"));
@@ -354,28 +359,58 @@ export function relatorioComparativo(lancamentos, ano, mes) {
   for (const l of rowsAnt) { const x = g(grupo(l)); x.qtdAnterior++; x.valorAnterior += liq(l); }
   for (const l of rowsAct) { const x = g(grupo(l)); x.qtdActual++; x.valorActual += liq(l); }
   const totalActual = rowsAct.reduce((s, l) => s + liq(l), 0);
+  const nome = l => texto(campo(l, "Nome"));
+  // Colaboradores presentes nos dois meses na mesma unidade: a variação deles explica o resto da diferença.
+  const mantidos = new Map();
   for (const l of rowsAct) {
-    const x = g(grupo(l)), nome = texto(campo(l, "Nome")), a = porChaveAnt.get(chave(l));
-    if (!a) x.comentarios.push("Entrada de " + nome + " (+" + fmt2(liq(l)) + " MT).");
-    else if (!igual(campo(a, "Departamento"), campo(l, "Departamento"))) x.comentarios.push(nome + " transferido de " + texto(campo(a, "Departamento")) + " para " + texto(campo(l, "Departamento")) + ".");
+    const x = g(grupo(l)), a = porChaveAnt.get(chave(l));
+    if (!a) x.comentarios.push("Entrada de " + nome(l) + " (" + mt(liq(l)) + ").");
+    else if (grupo(a) !== grupo(l)) {
+      // A transferência aparece nas duas unidades: entra com o valor actual, sai com o valor anterior.
+      const txt = nome(l) + " transferido de " + texto(campo(a, "Departamento")) + " para " + texto(campo(l, "Departamento"));
+      x.comentarios.push(txt + " (" + mt(liq(l)) + ").");
+      g(grupo(a)).comentarios.push(txt + " (" + mt(-liq(a)) + ").");
+    } else {
+      if (!mantidos.has(grupo(l))) mantidos.set(grupo(l), []);
+      mantidos.get(grupo(l)).push({a, l});
+    }
     const faltas = n(campo(l, "Faltas Injustificadas"));
     if (faltas > 0) {
       const vf = Object.hasOwn(l, "Valor de Falta") ? n(l["Valor de Falta"]) : n(campo(l, "Total de Descontos"));
-      x.comentarios.push(nome + ": " + String(Math.round(faltas * 100) / 100).replace(".", ",") + " falta(s) (-" + fmt2(vf) + " MT).");
+      x.comentarios.push(nome(l) + ": " + num(faltas) + " falta(s) (-" + fmt2(vf) + " MT).");
     }
   }
-  for (const l of rowsAnt) if (!porChaveAct.has(chave(l))) g(grupo(l)).comentarios.push("Saída de " + texto(campo(l, "Nome")) + " (-" + fmt2(liq(l)) + " MT).");
-  const horas = (rows, k) => rows.filter(l => grupo(l) === k).reduce((s, l) => s + n(campo(l, "Horas Trabalhadas")), 0);
-  const custo = (rows, k) => rows.filter(l => grupo(l) === k).reduce((s, l) => s + n(campo(l, "Horas Trabalhadas")) * n(campo(l, "Valor Unitário")), 0);
+  for (const l of rowsAnt) if (!porChaveAct.has(chave(l))) g(grupo(l)).comentarios.push("Saída de " + nome(l) + " (" + mt(-liq(l)) + ").");
+  const venc = l => Object.hasOwn(l, "Vencimento") ? n(l.Vencimento) : n(campo(l, "Vencimento Base"));
+  const hora = l => igual(campo(l, "RegimePagamento"), "Hora");
   const lista = [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b, "pt")).map(([k, x]) => {
-    const hA = horas(rowsAnt, k), hB = horas(rowsAct, k);
-    if (hB !== hA) {
-      const dc = custo(rowsAct, k) - custo(rowsAnt, k);
-      x.comentarios.push(hB > hA ? "Aumento global de " + String(Math.round((hB - hA) * 100) / 100).replace(".", ",") + " horas (+" + fmt2(dc) + " MT)."
-        : "Redução global de " + String(Math.round((hA - hB) * 100) / 100).replace(".", ",") + " horas (" + fmt2(dc) + " MT).");
+    const variacao = x.valorActual - x.valorAnterior;
+    const pares = mantidos.get(k) || [];
+    // Horas: só regime Hora e só quem se manteve na unidade (entradas, saídas e transferências já têm o seu valor).
+    const ph = pares.filter(p => hora(p.a) && hora(p.l));
+    const dh = ph.reduce((s, p) => s + n(campo(p.l, "Horas Trabalhadas")) - n(campo(p.a, "Horas Trabalhadas")), 0);
+    if (Math.abs(dh) >= 0.01) {
+      const dc = ph.reduce((s, p) => s + n(campo(p.l, "Horas Trabalhadas")) * n(campo(p.l, "Valor Unitário")) - n(campo(p.a, "Horas Trabalhadas")) * n(campo(p.a, "Valor Unitário")), 0);
+      x.comentarios.push((dh > 0 ? "Aumento" : "Redução") + " global de " + num(Math.abs(dh)) + " horas (" + mt(dc) + ").");
     }
-    return {...x, unidade: x.empresa + " - " + x.departamento, variacao: x.valorActual - x.valorAnterior, peso: totalActual ? x.valorActual / totalActual : null,
-      comentario: x.comentarios.length ? x.comentarios.join(" ") : "Sem alterações relevantes identificadas."};
+    // Variação dos que se mantiveram, decomposta por vencimento, acréscimos e descontos, com os maiores casos.
+    const dLiq = pares.reduce((s, p) => s + liq(p.l) - liq(p.a), 0);
+    if (relevante(dLiq, x.valorAnterior)) {
+      const soma = f => pares.reduce((s, p) => s + f(p.l) - f(p.a), 0);
+      const dv = soma(venc), da = soma(l => totaisEfectivos(l).acrescimos), dd = soma(l => totaisEfectivos(l).descontos);
+      // Variação de cada componente (descontos positivos = mais descontos = menos líquido).
+      const partes = [["vencimento", dv], ["acréscimos", da], ["descontos", dd], ["outros", dLiq - (dv + da - dd)]]
+        .filter(([, v]) => Math.abs(v) >= 1).map(([r, v]) => r + " " + mt(v));
+      const base = pares.reduce((s, p) => s + liq(p.a), 0);
+      x.comentarios.push("Variação nos " + pares.length + " colaborador(es) que se mantiveram: " + mt(dLiq) + (base ? " (" + pct(dLiq / base) + ")" : "") +
+        (partes.length ? " — " + partes.join(", ") : "") + ".");
+      const maiores = pares.map(p => ({nome: nome(p.l), d: liq(p.l) - liq(p.a)})).filter(p => Math.abs(p.d) >= 100)
+        .sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
+      if (maiores.length) x.comentarios.push("Maiores variações: " + maiores.map(p => p.nome + " (" + mt(p.d) + ")").join(", ") + ".");
+    }
+    let comentario = x.comentarios.join(" ");
+    if (!comentario) comentario = relevante(variacao, x.valorAnterior) ? "Variação de " + mt(variacao) + " sem causa identificada nos lançamentos." : "Sem alterações relevantes identificadas.";
+    return {...x, unidade: x.empresa + " - " + x.departamento, variacao, peso: totalActual ? x.valorActual / totalActual : null, comentario};
   });
   return {anterior: ant, actual: act, grupos: lista, totalAnterior: rowsAnt.reduce((s, l) => s + liq(l), 0), totalActual,
     qtdAnterior: rowsAnt.length, qtdActual: rowsAct.length};
