@@ -46,7 +46,7 @@ interface Resultado {
   id?: string; anos?: number; total?: number; prestacoes?: number; paga?: boolean;
   listaIndemnizacoes?: string; listaPrestacoes?: string; // JSON das tabelas (accao "listar")
   ids?: string[]; numero?: number; aplicada?: boolean; preenchidas?: number; semCodigo?: number;
-  listaEscaloes?: string; alteradas?: number; semEscalao?: number;
+  listaEscaloes?: string; alteradas?: number; semEscalao?: number; porMes?: string; simulado?: boolean;
   listaUtilizadores?: string; trocar?: boolean;
 }
 interface Alteracao { campo: string; novo: string; }
@@ -63,6 +63,7 @@ interface Pedido {
   // acessos
   email?: string; perfil?: string; estado?: string; chave?: string; chaveActual?: string; chaveNova?: string; idUtilizador?: string;
   modulo?: string; op?: string; criterio?: string; faixas?: Faixa[]; ano?: number; mesNome?: string;
+  meses?: string[]; incluirFinalizados?: boolean; simular?: boolean;
   // transferência entre empresas
   empresaDestino?: string; codigoDestino?: string; dataSaida?: string; dataEntrada?: string;
 }
@@ -581,9 +582,16 @@ function escalaoDe(mapa: Map<string, DefEscalao>, empresa: string, valorDe: (col
   return r;
 }
 
+// Aplica os escalões gravados à coluna «Escalão» de um ou vários meses de um ano (meses: lista de nomes; mesNome
+// mantém a chamada antiga de um só mês). incluirFinalizados: também nas linhas Finalizadas (o escalão é uma
+// classificação calculada sobre o valor do próprio mês, não mexe em valores). simular: só conta, não escreve.
+// porMes (JSON): por mês, linhas, a alterar, sem escalão e Finalizadas não alteradas.
 function aplicarEscaloesMes(workbook: ExcelScript.Workbook, p: Pedido): Resultado {
-  const ano = Number(p.ano), mes = String(p.mesNome || "").trim().toUpperCase();
-  if (!Number.isInteger(ano) || !mes) return erro("Indique o ano e o mês.");
+  const ano = Number(p.ano);
+  const pedidos = (Array.isArray(p.meses) && p.meses.length ? p.meses : [String(p.mesNome || "")]).map(m => String(m || "").trim()).filter(m => m);
+  const meses = new Map<string, string>(); pedidos.forEach(m => meses.set(m.toUpperCase(), m));
+  if (!Number.isInteger(ano) || !meses.size) return erro("Indique o ano e pelo menos um mês.");
+  const incluirFinalizados = p.incluirFinalizados === true, simular = p.simular === true;
   const mapa = definicoesEscaloes(workbook);
   if (!mapa.size) return erro("Ainda não há escalões definidos.");
   const t = workbook.getTable(T_LANC);
@@ -595,18 +603,21 @@ function aplicarEscaloesMes(workbook: ExcelScript.Workbook, p: Pedido): Resultad
   const vals = dadosTabela(t);
   const iA = cab.indexOf("Ano"), iM = cab.indexOf("Mês"), iE = cab.indexOf("Empresa"), iS = cab.indexOf("Estado do Lançamento");
   let alteradas = 0, semEscalao = 0, doMes = 0;
+  const resumo = new Map<string, { mes: string; linhas: number; alterar: number; semEscalao: number; finalizadasMantidas: number }>();
+  meses.forEach(nome => resumo.set(nome.toUpperCase(), {mes: nome, linhas: 0, alterar: 0, semEscalao: 0, finalizadasMantidas: 0}));
   const novos: Celula[][] = vals.map(v => {
-    if (Number(v[iA]) !== ano || textoCelula(v[iM]).toUpperCase() !== mes) return [v[j]];
-    doMes++;
-    if (iS >= 0 && textoCelula(v[iS]).toUpperCase() === "FINALIZADO") return [v[j]];
+    const r = Number(v[iA]) === ano ? resumo.get(textoCelula(v[iM]).toUpperCase()) : undefined;
+    if (!r) return [v[j]];
+    doMes++; r.linhas++;
     const e = escalaoDe(mapa, textoCelula(v[iE]), c => { const k = cab.indexOf(c); return k >= 0 ? v[k] : ""; });
-    if (!e) semEscalao++;
-    if (textoCelula(v[j]) !== e) alteradas++;
+    if (iS >= 0 && textoCelula(v[iS]).toUpperCase() === "FINALIZADO" && !incluirFinalizados) { if (textoCelula(v[j]) !== e) r.finalizadasMantidas++; return [v[j]]; }
+    if (!e) { semEscalao++; r.semEscalao++; }
+    if (textoCelula(v[j]) !== e) { alteradas++; r.alterar++; }
     return [e];
   });
-  if (!doMes) return erro("Não há lançamentos para esse mês.");
-  if (alteradas) col.setValues(novos);
-  return {ok: true, accao: "escaloes", alteradas, semEscalao};
+  if (!doMes) return erro("Não há lançamentos para " + (meses.size === 1 ? "esse mês" : "esses meses") + " de " + ano + ".");
+  if (alteradas && !simular) col.setValues(novos);
+  return {ok: true, accao: "escaloes", alteradas, semEscalao, simulado: simular, porMes: JSON.stringify(Array.from(resumo.values()))};
 }
 
 // ---------- Acessos (tbl_utilizadores_RH) ----------

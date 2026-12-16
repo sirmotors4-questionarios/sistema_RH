@@ -1,7 +1,7 @@
 import {evaluateFormula} from "./rh-engine.js";
 import {readTables, resolveTables, simulateRecord} from "./rh-data.js";
 import {authConfigured, initAuth, currentAccount, signIn, signOut, getToken} from "./rh-auth.js";
-import {loadConfiguracoes, loadModulo, escaloesLer, escaloesGravar, escaloesAplicarMes} from "./rh-api.js";
+import {loadConfiguracoes, loadModulo, escaloesLer, escaloesGravar, escaloesAplicar} from "./rh-api.js";
 import * as ESC from "./escaloes.js";
 import {NOME_MES} from "./rh-modulos.js";
 import {contarTiposContrato} from "./tipos-contrato.js";
@@ -197,8 +197,14 @@ const escFmt=v=>v===null||v===undefined||v===""?"":new Intl.NumberFormat("pt-MZ"
 const escEstado=m=>{$("#esc-estado").textContent=m};
 (function iniciarEscaloes(){
  const crit=$("#esc-criterio");ESC.CRITERIOS.forEach(c=>{const o=document.createElement("option");o.value=c.coluna;o.textContent=c.rotulo;crit.append(o)});
- const mes=$("#esc-mes");NOME_MES.forEach((n,i)=>{const o=document.createElement("option");o.value=n;o.textContent=n;mes.append(o)});
- const hoje=new Date();$("#esc-ano").value=String(hoje.getFullYear());mes.value=NOME_MES[hoje.getMonth()];
+ const lista=$("#esc-meses-lista"),hoje=new Date();
+ NOME_MES.forEach((n,i)=>{const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.value=n;c.dataset.livre="";c.dataset.escMes="";c.checked=i===hoje.getMonth();l.append(c," "+n);lista.append(l)});
+ $("#esc-ano").value=String(hoje.getFullYear());
+ const sincronizarTodos=()=>{const cs=[...lista.querySelectorAll("[data-esc-mes]")],n=cs.filter(c=>c.checked).length,t=$("#esc-meses-todos");t.checked=n===cs.length;t.indeterminate=n>0&&n<cs.length;$("#esc-aplicar-resumo").replaceChildren();};
+ lista.addEventListener("change",sincronizarTodos);
+ $("#esc-meses-todos").addEventListener("change",e=>{lista.querySelectorAll("[data-esc-mes]").forEach(c=>c.checked=e.target.checked);sincronizarTodos()});
+ for(const id of ["#esc-ano","#esc-finalizados"])$(id).addEventListener("change",()=>$("#esc-aplicar-resumo").replaceChildren());
+ sincronizarTodos();
  $("#esc-empresa").addEventListener("change",escMostrarEmpresa);
  crit.addEventListener("change",escCalculos);
  $("#esc-add").addEventListener("click",()=>{escLerTabela();const ult=escFaixas.length?Number(escFaixas[escFaixas.length-1].inicio)||0:0;escFaixas.push({escalao:"",inicio:escFaixas.length?ult+1000:0});escRender(true)});
@@ -292,10 +298,30 @@ async function escAplicar(){
  $("#esc-erro").textContent="";
  if(!escDefs.size){$("#esc-erro").textContent="Grave primeiro os escalões.";return}
  if(!escPodeGravar())return;
- const ano=Number($("#esc-ano").value),mesNome=$("#esc-mes").value;
+ const ano=Number($("#esc-ano").value),meses=[...document.querySelectorAll("#esc-meses-lista [data-esc-mes]:checked")].map(c=>c.value),incluirFinalizados=$("#esc-finalizados").checked;
  if(!Number.isInteger(ano)||ano<2000){$("#esc-erro").textContent="Ano inválido.";return}
- const b=$("#esc-aplicar");b.disabled=true;b.textContent="A aplicar…";
- try{const r=await escaloesAplicarMes({ano,mesNome},escTransp());toast(mesNome+"/"+ano+": "+r.alteradas+" linhas actualizadas"+(r.semEscalao?" · "+r.semEscalao+" sem escalão (sem valor ou abaixo do 1.º)":"")+".")}
- catch(e){$("#esc-erro").textContent="Não foi aplicado: "+e.message}
- finally{b.disabled=false;b.textContent="Aplicar escalões ao mês"}
+ if(!meses.length){$("#esc-erro").textContent="Escolha pelo menos um mês (ou «Seleccionar todos»).";return}
+ const b=$("#esc-aplicar"),estado=$("#esc-aplicar-estado"),caixa=$("#esc-aplicar-resumo");
+ const quais=meses.length===12?"todos os meses de "+ano:meses.join(", ")+" de "+ano;
+ b.disabled=true;estado.textContent="A verificar "+quais+"…";caixa.replaceChildren();
+ try{
+  // 1. Simulação: quantas linhas mudam em cada mês (nada é gravado)
+  const sim=await escaloesAplicar({ano,meses,incluirFinalizados,simular:true},escTransp());
+  if(!sim.simulado||!Array.isArray(sim.porMes)){$("#esc-erro").textContent="O script do Excel (RHIndemnizacoes) ainda não aplica vários meses. Actualize-o com a versão de office-scripts/RHIndemnizacoes.ts; nada foi alterado.";estado.textContent="";return}
+  const t=document.createElement("table");t.className="esc-tabela";
+  const th=document.createElement("thead");th.innerHTML="<tr><th>Mês</th><th class=num>Linhas</th><th class=num>A alterar</th><th class=num>Sem escalão</th><th class=num>Finalizadas mantidas</th></tr>";t.append(th);
+  const tb=document.createElement("tbody");
+  for(const m of sim.porMes){const tr=document.createElement("tr");[m.mes,m.linhas,m.alterar,m.semEscalao,m.finalizadasMantidas].forEach((v,i)=>{const td=document.createElement("td");td.textContent=String(v);if(i)td.className="num";if(i===1&&!m.linhas){td.title="Mês sem lançamentos";}tr.append(td)});tb.append(tr)}
+  t.append(tb);caixa.replaceChildren(t);
+  const semLanc=sim.porMes.filter(m=>!m.linhas).map(m=>m.mes);
+  if(!sim.alteradas){estado.textContent="Nada a alterar: a coluna Escalão já está certa"+(semLanc.length?" (sem lançamentos: "+semLanc.join(", ")+")":"")+".";return}
+  if(!confirm("Aplicar escalões a "+quais+"?\n\n"+sim.alteradas+" linha(s) da coluna «Escalão» vão mudar"+(incluirFinalizados?" (inclui lançamentos Finalizados; os valores não mudam)":"")+"."+(sim.semEscalao?"\n"+sim.semEscalao+" ficam sem escalão (sem valor ou abaixo do 1.º).":"")+(semLanc.length?"\nSem lançamentos: "+semLanc.join(", ")+".":""))){estado.textContent="Cancelado: nada foi alterado.";return}
+  // 2. Aplicar
+  estado.textContent="A aplicar…";
+  const r=await escaloesAplicar({ano,meses,incluirFinalizados},escTransp());
+  estado.textContent="Aplicado: "+r.alteradas+" linha(s) actualizadas em "+quais+".";
+  toast("Escalões aplicados: "+r.alteradas+" linha(s)"+(r.semEscalao?" · "+r.semEscalao+" sem escalão":"")+".");
+ }
+ catch(e){$("#esc-erro").textContent="Não foi aplicado: "+e.message;estado.textContent=""}
+ finally{b.disabled=false}
 }

@@ -1,5 +1,14 @@
 # Office Scripts — lançamentos salariais
 
+## Escalões: aplicar a vários meses (Configurações → Escalões salariais)
+
+O botão **Aplicar escalões** preenche a coluna «Escalão» da `tbl_lançamento` nos meses escolhidos de um ano: vários meses ou «Seleccionar todos». Primeiro mostra, por mês, quantas linhas vão mudar, e só grava depois de confirmar.
+
+- «Incluir lançamentos Finalizados» também preenche os meses já pagos. Só muda a coluna Escalão; os valores do lançamento ficam como estão.
+- Para funcionar, substitua no Excel o script **RHIndemnizacoes** (usado pelo fluxo RH_API_Indemnizacoes) pelo ficheiro [RHIndemnizacoes.ts](RHIndemnizacoes.ts) desta versão.
+- O fluxo não precisa de alterações: o pedido continua a ser `dados.modulo = "escaloes"`, `op = "aplicar"`, agora com `meses`, `incluirFinalizados` e `simular`.
+- Enquanto o script não for substituído, a página avisa e não altera nada.
+
 ## Desempenho
 
 O Power Automate dá 120 s a cada execução do script. Cada leitura ao Excel é uma ida ao servidor (as escritas
