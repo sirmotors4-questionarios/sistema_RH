@@ -225,6 +225,14 @@ export async function escaloesAplicarMes({ano, mesNome}, deps = {}) {
   const r = await escaloesPedido({op: 'aplicar', ano: Number(ano), mesNome}, deps);
   return {alteradas: Number(r.alteradas) || 0, semEscalao: Number(r.semEscalao) || 0};
 }
+// Vários meses de um ano; simular: só conta. porMes: [{mes, linhas, alterar, semEscalao, finalizadasMantidas}]
+// (um script antigo ignora meses/simular: sem porMes, a interface recusa e pede a actualização do script).
+export async function escaloesAplicar({ano, meses, incluirFinalizados = false, simular = false}, deps = {}) {
+  const r = await escaloesPedido({op: 'aplicar', ano: Number(ano), meses, mesNome: meses[0], incluirFinalizados: Boolean(incluirFinalizados), simular: Boolean(simular)}, deps);
+  let porMes = null;
+  try { porMes = r.porMes ? JSON.parse(r.porMes) : null; } catch { porMes = null; }
+  return {alteradas: Number(r.alteradas) || 0, semEscalao: Number(r.semEscalao) || 0, simulado: r.simulado === true, porMes};
+}
 // ---------- Acessos (tbl_utilizadores_RH) ----------
 // Troca do próprio código (dados.modulo = "trocar"). O fluxo RH_API_Indemnizacoes só aceita os perfis com
 // permissão de gravação (Superadministrador e Administrador RH); o script confirma que é o próprio e a chave actual.
