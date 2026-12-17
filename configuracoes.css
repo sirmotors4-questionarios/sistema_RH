@@ -41,3 +41,8 @@ a.primary{display:inline-flex;align-items:center;text-decoration:none}[hidden]{d
 .esc-check small{display:block;margin:2px 0 0 24px;color:#64748b;font-weight:400}
 #esc-aplicar-resumo table{margin-top:4px}
 @media (max-width:640px){#esc-meses-lista{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.esc-resumo{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.esc-resumo-tit{width:100%;margin:0;font-size:12.5px;font-weight:700;color:#475569}
+.esc-chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 11px;border:1px solid #dbe3ec;border-radius:10px;background:#fff;cursor:pointer;text-align:left;font:inherit}
+.esc-chip strong{font-size:13px}.esc-chip span{font-size:12px;color:#475569}
+.esc-chip:hover{border-color:#94a3b8;background:#f8fafc}
