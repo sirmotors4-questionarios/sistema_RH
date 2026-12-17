@@ -205,7 +205,7 @@ const escEstado=m=>{$("#esc-estado").textContent=m};
  $("#esc-meses-todos").addEventListener("change",e=>{lista.querySelectorAll("[data-esc-mes]").forEach(c=>c.checked=e.target.checked);sincronizarTodos()});
  for(const id of ["#esc-ano","#esc-finalizados"])$(id).addEventListener("change",()=>$("#esc-aplicar-resumo").replaceChildren());
  sincronizarTodos();
- $("#esc-empresa").addEventListener("change",escMostrarEmpresa);
+ $("#esc-empresa").addEventListener("change",()=>{escPrimeiraEscolha=true;escMostrarEmpresa()});
  crit.addEventListener("change",escCalculos);
  $("#esc-add").addEventListener("click",()=>{escLerTabela();const ult=escFaixas.length?Number(escFaixas[escFaixas.length-1].inicio)||0:0;escFaixas.push({escalao:"",inicio:escFaixas.length?ult+1000:0});escRender(true)});
  $("#esc-repor").addEventListener("click",escMostrarEmpresa);
@@ -220,6 +220,8 @@ function escEmpresas(){
  escDefs.forEach(d=>{if(d.empresa.toUpperCase()!==ESC.TODAS.toUpperCase())nomes.set(d.empresa.toUpperCase(),d.empresa)});
  return [...nomes.values()].sort((a,b)=>a.localeCompare(b,"pt"));
 }
+// true depois de o utilizador escolher a empresa: respeita a escolha (incl. «Todas») nos recarregamentos
+let escPrimeiraEscolha=false;
 async function carregarEscaloes(){
  const sel=$("#esc-empresa"),actual=sel.value;
  $("#esc-ligacao").hidden=Boolean(urlIndemnizacoes());
@@ -233,8 +235,27 @@ async function carregarEscaloes(){
  sel.replaceChildren();
  const op=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t+(escDefs.has(v.toUpperCase())?" · com escalões":"");sel.append(o)};
  op(ESC.TODAS,"Todas as empresas");escEmpresas().forEach(e=>op(e,e));
- if([...sel.options].some(o=>o.value===actual))sel.value=actual;
+ const temTodas=escDefs.has(ESC.TODAS.toUpperCase());
+ if(actual&&(actual!==ESC.TODAS||temTodas||escPrimeiraEscolha)&&[...sel.options].some(o=>o.value===actual))sel.value=actual;
+ // Sem definição para «Todas», abrir na primeira empresa que tem escalões (antes abria vazio e parecia não haver escalões)
+ else if(!temTodas){const c=[...sel.options].find(o=>escDefs.has(o.value.toUpperCase()));if(c)sel.value=c.value;}
+ escResumo();
  escMostrarEmpresa();
+}
+// Resumo de todas as empresas com escalões gravados; clicar numa abre-a para editar
+function escResumo(){
+ const el=$("#esc-resumo");if(!el)return;el.replaceChildren();
+ if(!escDefs.size)return;
+ const t=document.createElement("p");t.className="esc-resumo-tit";t.textContent="Escalões gravados ("+escDefs.size+(escDefs.size===1?" empresa":" empresas")+"):";el.append(t);
+ [...escDefs.values()].sort((a,b)=>a.empresa.localeCompare(b.empresa,"pt")).forEach(d=>{
+  const b=document.createElement("button");b.type="button";b.className="esc-chip";b.dataset.livre="";
+  const nome=d.empresa.toUpperCase()===ESC.TODAS.toUpperCase()?"Todas as empresas":d.empresa;
+  b.innerHTML="<strong></strong><span></span>";b.querySelector("strong").textContent=nome;
+  b.querySelector("span").textContent=d.faixas.map(f=>f.escalao+" ≥ "+escFmt(f.inicio)).join(" · ");
+  b.title="Abrir os escalões de "+nome;
+  b.addEventListener("click",()=>{const sel=$("#esc-empresa"),o=[...sel.options].find(x=>x.value.toUpperCase()===d.empresa.toUpperCase());if(o){sel.value=o.value;escPrimeiraEscolha=true;escMostrarEmpresa();sel.focus();}});
+  el.append(b);
+ });
 }
 function escMostrarEmpresa(){
  const d=escDefs.get($("#esc-empresa").value.toUpperCase());
